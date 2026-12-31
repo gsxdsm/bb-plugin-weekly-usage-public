@@ -1,6 +1,6 @@
-// RPC contract shared by server.ts and app.tsx. Imports only zod and the SDK
-// helper so the app bundle never pulls in server code.
-import { defineRpcContract } from "@get-bb/plugin-sdk";
+// RPC contract shared by server.ts and app.tsx. Imports only zod at run time:
+// Git installs skip devDependencies, so the app bundle can't resolve the SDK.
+import type { PluginRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 
 const windowSchema = z.object({
@@ -28,7 +28,7 @@ export const providerSchema = z.object({
 });
 export type ProviderUsage = z.infer<typeof providerSchema>;
 
-export const rpcContract = defineRpcContract({
+export const rpcContract = {
   display_set: {
     input: z.object({ showRemaining: z.boolean() }).strict(),
     output: z.object({ ok: z.boolean() }),
@@ -52,4 +52,4 @@ export const rpcContract = defineRpcContract({
     input: z.object({ providerId: z.string().min(1).max(100), visible: z.boolean() }).strict(),
     output: z.object({ hiddenProviders: z.array(z.string()) }),
   },
-});
+} satisfies PluginRpcContract;
