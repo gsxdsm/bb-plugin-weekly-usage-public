@@ -143,6 +143,16 @@ export const PACE_LABEL: Record<PaceStatus, string> = {
   unknown: "pace unknown",
 };
 
+/** What the bar is coloured by: the pace status, or the near-limit warning. */
+export type Tone = PaceStatus | "warning";
+
+/** Severity by absolute usage too: 90%+ is red whatever the pace. */
+export function toneFor(p: Pick<Pacing, "usedPercent" | "status">): Tone {
+  if (p.usedPercent >= 90) return "way-ahead";
+  if (p.usedPercent >= 75 && p.status !== "under") return "warning";
+  return p.status;
+}
+
 /** Chart-only data. Never pass the estimated interval to pacing or storage. */
 export function chartHistory(providerId: string, history: readonly UsageSample[], reset: number, now: number, usedPercent: number) {
   const start = reset - WEEK_MS;

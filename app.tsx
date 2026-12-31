@@ -33,7 +33,9 @@ import {
   PACE_LABEL,
   WEEK_MS,
   type Pacing,
+  toneFor,
   type PaceStatus,
+  type Tone,
 } from "./lib/pacing";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
@@ -115,20 +117,14 @@ function barProvider(
   return [...visible].sort((a, b) => (b.weekly?.usedPercent ?? 0) - (a.weekly?.usedPercent ?? 0))[0] ?? null;
 }
 
-const TONE: Record<PaceStatus, { bar: string; text: string }> = {
+const TONE: Record<Tone, { bar: string; text: string }> = {
   under: { bar: "bg-emerald-500", text: "text-emerald-600 dark:text-emerald-400" },
   "on-pace": { bar: "bg-primary", text: "text-muted-foreground" },
-  ahead: { bar: "bg-amber-500", text: "text-amber-600 dark:text-amber-400" },
+  ahead: { bar: "bg-emerald-500", text: "text-emerald-600 dark:text-emerald-400" },
+  warning: { bar: "bg-amber-500", text: "text-amber-600 dark:text-amber-400" },
   "way-ahead": { bar: "bg-destructive", text: "text-destructive" },
   unknown: { bar: "bg-muted-foreground", text: "text-muted-foreground" },
 };
-
-/** Severity by absolute usage too: 90%+ is red whatever the pace. */
-function toneFor(p: Pacing): PaceStatus {
-  if (p.usedPercent >= 90) return "way-ahead";
-  if (p.usedPercent >= 75 && p.status !== "under") return "ahead";
-  return p.status;
-}
 
 const pct = (value: number | null, digits = 0) =>
   value === null ? "—" : `${value.toFixed(digits)}%`;
@@ -147,7 +143,7 @@ function UsageTrack({
 }: {
   usedPercent: number;
   expectedPercent: number | null;
-  tone: PaceStatus;
+  tone: Tone;
   className?: string;
 }) {
   const { values } = useSettings();
@@ -472,7 +468,7 @@ function renderBarButton({
   ref: RefObject<HTMLButtonElement | null>;
   name: string;
   pacing: Pacing;
-  tone: PaceStatus;
+  tone: Tone;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -672,7 +668,7 @@ function WindowRow({ window, now }: { window: UsageWindow; now: number }) {
   const { values } = useSettings();
   const remaining = values?.showRemaining === true;
   const resetMs = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
-  const tone: PaceStatus = window.usedPercent >= 90 ? "way-ahead" : window.usedPercent >= 75 ? "ahead" : "on-pace";
+  const tone = toneFor({ usedPercent: window.usedPercent, status: "on-pace" });
   return (
     <div className="flex items-center gap-2 text-[11px]">
       <span className="w-24 shrink-0 truncate text-foreground" title={window.label}>{window.label}</span>
