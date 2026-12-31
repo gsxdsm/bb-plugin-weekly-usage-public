@@ -68,7 +68,9 @@ function primaryWeekly(providerId: string, windows: UsageWindow[], now: number) 
   return candidates[0] ?? null;
 }
 
-function historyKey(providerId: string, window: UsageWindow) {
+/** `source` is the account (or machine) read, when readings can come from several machines. */
+function historyKey(providerId: string, window: UsageWindow, source?: string) {
+  if (source !== undefined) return JSON.stringify([providerId, window.model, source]);
   return window.model === null ? providerId : JSON.stringify([providerId, window.model]);
 }
 
@@ -173,10 +175,50 @@ export default async function plugin(bb: BbPluginApi) {
     return (await bb.storage.kv.get<History>(HISTORY_KEY)) ?? {};
   }
 
+  /**
+   * bb reads usage from the server's own machine unless told otherwise. A
+   * server without one (bb on a home server, agents on other machines) rejects
+   * that read, so ask every connected machine instead. `sources` then names
+   * the account behind each reading, so a machine going offline never mixes
+   * another account's readings into the same history.
+   */
+  async function readUsageLimits(refresh: boolean): Promise<{ raw: Record<string, unknown>; sources: Record<string, string> }> {
+    const signal = AbortSignal.timeout(45_000);
+    try {
+      return { raw: { ...(await bb.sdk.system.usageLimits({ refresh, signal })) }, sources: {} };
+    } catch (cause) {
+      if (!/host daemon is not initialized/i.test(String(cause))) throw cause;
+      const hosts = (await bb.sdk.hosts.list({ signal })).filter((host) => host.status === "connected");
+      if (hosts.length === 0) throw new Error("No connected machine to read usage from");
+      // Desktops first: that's where people sign in.
+      const rank = (host: object) => ((host as { kind?: unknown }).kind === "desktop" ? 0 : 1);
+      hosts.sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
+      const reads = await Promise.allSettled(
+        hosts.map((host) => bb.sdk.system.usageLimits({ hostId: host.id, refresh, signal })),
+      );
+      const merged: Record<string, unknown> = {};
+      const sources: Record<string, string> = {};
+      for (const [index, read] of reads.entries()) {
+        if (read.status === "rejected") continue;
+        for (const [providerId, value] of Object.entries(read.value)) {
+          const known = merged[providerId] as { status?: unknown } | undefined;
+          const next = value as { status?: unknown; accountEmail?: unknown } | undefined;
+          if (known === undefined || (known.status !== "ok" && next?.status === "ok")) {
+            merged[providerId] = value;
+            sources[providerId] = typeof next?.accountEmail === "string" ? next.accountEmail : hosts[index]!.id;
+          }
+        }
+      }
+      const failed = reads.find((read) => read.status === "rejected");
+      if (failed && reads.every((read) => read.status === "rejected")) throw failed.reason;
+      return { raw: merged, sources };
+    }
+  }
+
   async function fetchUsage(refresh: boolean): Promise<void> {
     // Bounded: a refresh that never settles would block every later refresh
     // (single-flight) and could keep the service from stopping.
-    const raw = { ...((await bb.sdk.system.usageLimits({ refresh, signal: AbortSignal.timeout(45_000) })) as Record<string, unknown>) };
+    const { raw, sources } = await readUsageLimits(refresh);
     // Log when bb's set of reporting providers changes (seen once: Muse
     // missing from one reply), so a gap can be traced to bb's reply itself.
     const keys = Object.keys(raw).sort().join(",");
@@ -197,7 +239,10 @@ export default async function plugin(bb: BbPluginApi) {
       const aliased = raw[alias] as { status?: unknown } | undefined;
       if (aliased === undefined) continue;
       const current = raw[target] as { status?: unknown } | undefined;
-      if (aliased.status === "ok" && current?.status !== "ok") raw[target] = aliased;
+      if (aliased.status === "ok" && current?.status !== "ok") {
+        raw[target] = aliased;
+        if (sources[alias] !== undefined) sources[target] = sources[alias];
+      }
       delete raw[alias];
     }
     // bb has no usage source for Grok; fill it from the Grok CLI unless bb (or
@@ -240,11 +285,11 @@ export default async function plugin(bb: BbPluginApi) {
       const tracked = providerId === ANTIGRAVITY ? weeklyWindows : weekly ? [weekly] : [];
       if (status.data === "ok") {
         for (const window of tracked) {
-          const key = historyKey(providerId, window);
+          const key = historyKey(providerId, window, sources[providerId]);
           history[key] = recordSample(history[key] ?? [], window, now);
         }
       }
-      const samples = weekly ? history[historyKey(providerId, weekly)] ?? [] : [];
+      const samples = weekly ? history[historyKey(providerId, weekly, sources[providerId])] ?? [] : [];
 
       providers.push({
         providerId,
@@ -287,7 +332,9 @@ export default async function plugin(bb: BbPluginApi) {
   }
 
   async function snapshot() {
-    if (cache === null) await update(false);
+    // Not after a failure: each one invalidates this read, so retrying here
+    // would make every open client refetch in a loop. The poller retries.
+    if (cache === null && lastError === null) await update(false);
     return {
       fetchedAt: cache?.fetchedAt ?? null,
       error: lastError,
@@ -325,7 +372,8 @@ export default async function plugin(bb: BbPluginApi) {
         await Promise.race([update(true), aborted]);
         if (signal.aborted) break;
         await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, pollMs);
+          // Retry a failure sooner, e.g. machines still connecting after a restart.
+          const timer = setTimeout(resolve, lastError === null ? pollMs : Math.min(pollMs, 60_000));
           void aborted.then(() => {
             clearTimeout(timer);
             resolve();

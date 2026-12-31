@@ -83,3 +83,67 @@ test("starts a fresh graph after reset even when usage barely changes", async t 
   const next = await read([weekly("Gemini", 2, new Date(now + 60000 + 7 * 86400000).toISOString())], 10);
   assert.deepEqual(next.history.map(s => s.usedPercent), [2]);
 });
+
+async function setupServer(t, { hosts, usageLimits }) {
+  let rpc;
+  const calls = [];
+  await plugin({
+    settings: { define: () => ({ get: () => ({ grokEnabled: false }) }) },
+    sdk: {
+      hosts: { list: async () => hosts },
+      system: { usageLimits: async args => { calls.push(args.hostId); return usageLimits(args.hostId); } },
+    },
+    storage: { kv: new Map() },
+    rpc: { register: (_, handlers) => { rpc = handlers; }, experimental_invalidate() {} },
+    cli: { register() {} },
+    background: { service() {} },
+    log: { info() {}, warn() {} },
+  });
+  return { rpc, calls };
+}
+const noDaemon = () => { throw new Error("HTTP 502: Local host daemon is not initialized"); };
+
+test("reads connected machines when the server has none of its own", async t => {
+  const ok = usedPercent => ({ status: "ok", windows: [weekly(null, usedPercent)] });
+  const { rpc, calls } = await setupServer(t, {
+    hosts: [
+      { id: "a-cloud", kind: "cloud", status: "connected" },
+      { id: "b-broken", kind: "cloud", status: "connected" },
+      { id: "c-off", kind: "desktop", status: "disconnected" },
+      { id: "d-desk", kind: "desktop", status: "connected" },
+    ],
+    usageLimits: id => id === undefined ? noDaemon() : id === "b-broken" ? Promise.reject(new Error("offline"))
+      : id === "d-desk" ? { codex: ok(40), "claude-code": { status: "unauthenticated" } }
+      : { codex: ok(10), "claude-code": ok(20) },
+  });
+  const snap = await rpc.usage_snapshot();
+  assert.equal(snap.error, null);
+  assert.deepEqual(Object.fromEntries(snap.providers.map(p => [p.providerId, p.weekly.usedPercent])), { codex: 40, "claude-code": 20 });
+  assert.deepEqual(calls, [undefined, "d-desk", "a-cloud", "b-broken"]);
+});
+
+test("serves a failure without fetching again on every read", async t => {
+  const { rpc, calls } = await setupServer(t, { hosts: [], usageLimits: noDaemon });
+  for (let i = 0; i < 5; i++) assert.match((await rpc.usage_snapshot()).error, /No connected machine/);
+  assert.equal(calls.length, 1);
+});
+
+test("keeps each account's graph separate while the preferred machine is away", async t => {
+  let time = now;
+  t.mock.method(Date, "now", () => time);
+  const hosts = [{ id: "cloud", kind: "cloud", status: "connected" }, { id: "desk", kind: "desktop", status: "connected" }];
+  const used = { desk: 40, cloud: 10 };
+  const { rpc } = await setupServer(t, { hosts, usageLimits: id => id === undefined ? noDaemon()
+    : { codex: { status: "ok", accountEmail: id + "@example.com", windows: [weekly(null, used[id])] } } });
+  const poll = async () => {
+    await rpc.usage_refresh();
+    time += 10 * 60000;
+    return (await rpc.usage_snapshot()).providers[0].history.map(s => s.usedPercent);
+  };
+  assert.deepEqual(await poll(), [40]);
+  hosts[1].status = "disconnected";
+  assert.deepEqual(await poll(), [10]);
+  hosts[1].status = "connected";
+  used.desk = 42;
+  assert.deepEqual(await poll(), [40, 42]);
+});
