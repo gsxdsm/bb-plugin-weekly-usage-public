@@ -6,10 +6,10 @@ Keep an eye on your weekly subscription limit without leaving the chat.
   thread runs on: % used, a tick where even pacing says you should be, and the
   time until reset. On a phone it sits in the strip below the composer by the
   home indicator, so it takes no space; on desktop it sits above the composer.
-  It turns green
-  when you are ahead of pace and red when you are well ahead. Near the limit
-  the warning colour takes over: amber from 75% used (unless you are under
-  pace) and red from 90%.
+  It is green
+  while your usage is at or below even pace, amber when you are ahead of pace
+  and red when you are well ahead. Near the limit it turns amber from 75% used
+  (unless you are under pace) and red from 90%.
 - Click the bar for **details**: usage vs. pace, a daily budget that lands at
   100% on reset, projections from the week-to-date and last-24h rates, when
   you would run out, a week-so-far chart, model-scoped weekly limits and the

@@ -31,11 +31,11 @@ import {
   computePacing,
   formatDuration,
   PACE_LABEL,
+  paceTone,
   WEEK_MS,
   type Pacing,
   toneFor,
   type PaceStatus,
-  type Tone,
 } from "./lib/pacing";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
@@ -117,11 +117,10 @@ function barProvider(
   return [...visible].sort((a, b) => (b.weekly?.usedPercent ?? 0) - (a.weekly?.usedPercent ?? 0))[0] ?? null;
 }
 
-const TONE: Record<Tone, { bar: string; text: string }> = {
+const TONE: Record<PaceStatus, { bar: string; text: string }> = {
   under: { bar: "bg-emerald-500", text: "text-emerald-600 dark:text-emerald-400" },
   "on-pace": { bar: "bg-primary", text: "text-muted-foreground" },
-  ahead: { bar: "bg-emerald-500", text: "text-emerald-600 dark:text-emerald-400" },
-  warning: { bar: "bg-amber-500", text: "text-amber-600 dark:text-amber-400" },
+  ahead: { bar: "bg-amber-500", text: "text-amber-600 dark:text-amber-400" },
   "way-ahead": { bar: "bg-destructive", text: "text-destructive" },
   unknown: { bar: "bg-muted-foreground", text: "text-muted-foreground" },
 };
@@ -143,7 +142,7 @@ function UsageTrack({
 }: {
   usedPercent: number;
   expectedPercent: number | null;
-  tone: Tone;
+  tone: PaceStatus;
   className?: string;
 }) {
   const { values } = useSettings();
@@ -468,7 +467,7 @@ function renderBarButton({
   ref: RefObject<HTMLButtonElement | null>;
   name: string;
   pacing: Pacing;
-  tone: Tone;
+  tone: PaceStatus;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -952,7 +951,7 @@ function UsageDetails({ maxHeight }: { maxHeight?: number } = {}) {
               label="vs. pace"
               value={pacing.deltaPercent === null ? "—" : `${pacing.deltaPercent >= 0 ? "+" : ""}${pacing.deltaPercent.toFixed(0)} pts`}
               note={pacing.deltaPercent === null ? undefined : pacing.deltaPercent > 0 ? "Using faster than an even pace" : "Headroom banked against an even pace"}
-              tone={pacing.status}
+              tone={paceTone(pacing)}
             />
             <Stat
               label="Budget"
