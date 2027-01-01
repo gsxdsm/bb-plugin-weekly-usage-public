@@ -19,6 +19,7 @@ import {
   WEEK_MS,
   type UsageSample,
 } from "./lib/pacing";
+import { accountProviderId, NO_ACCOUNT } from "./lib/account";
 import { fetchGrokUsage, GROK_PROVIDER_ID, type RawProviderUsage } from "./lib/grok";
 
 /** Usage-only provider id → the thread provider whose account it reports. */
@@ -458,11 +459,15 @@ export default async function plugin(bb: BbPluginApi) {
 
       let selected = snap.providers.filter((p) => argv.includes("--all") || !hidden.has(p.providerId));
       let threadProviderId: string | null = null;
+      let usageProviderId: string | null = null;
       if (threadId !== undefined) {
         // Same lookup the app uses as its fallback: the thread's own providerId.
         const thread = await bb.sdk.threads.get({ threadId });
         threadProviderId = thread.providerId;
-        selected = snap.providers.filter((p) => p.providerId === threadProviderId);
+        // A harness is billed to whoever serves its model.
+        const options = await bb.sdk.threads.defaultExecutionOptions({ threadId }).catch(() => null);
+        usageProviderId = accountProviderId(threadProviderId, options?.model);
+        selected = snap.providers.filter((p) => p.providerId === usageProviderId);
       }
       if (json) {
         const out = selected.map((p) => ({
@@ -474,11 +479,12 @@ export default async function plugin(bb: BbPluginApi) {
           scopedWeekly: p.scopedWeekly,
           pacing: p.weekly ? computePacing({ ...p.weekly, nowMs: now, history: p.history }) : null,
         }));
-        return { exitCode: 0, stdout: JSON.stringify({ fetchedAt: snap.fetchedAt, error: snap.error, threadProviderId, providers: out }) };
+        return { exitCode: 0, stdout: JSON.stringify({ fetchedAt: snap.fetchedAt, error: snap.error, threadProviderId, usageProviderId, providers: out }) };
       }
       const body = selected.filter((p) => p.status !== "not_installed").map((p) => describe(p, now));
       if (threadId !== undefined) {
-        body.unshift(`thread ${threadId} runs on ${threadProviderId}${hidden.has(threadProviderId ?? "") ? " (hidden from the bar)" : ""}`);
+        const billed = usageProviderId !== threadProviderId && usageProviderId !== NO_ACCOUNT ? `, using ${usageProviderId}'s subscription` : "";
+        body.unshift(`thread ${threadId} runs on ${threadProviderId}${billed}${hidden.has(usageProviderId ?? "") ? " (hidden from the bar)" : ""}`);
         if (selected.length === 0) body.push("That provider reports no usage limits.");
       }
       if (snap.error) body.push(`(last refresh failed: ${snap.error})`);

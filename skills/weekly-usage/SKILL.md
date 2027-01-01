@@ -22,6 +22,13 @@ Agents read the same data from the CLI.
 | `bb weekly-usage providers` | List providers and whether the bar shows them. |
 | `bb weekly-usage show-provider <id>` / `hide-provider <id>` | Change which providers the bar and details show. Only do this when the user asks. |
 
+**Pi, OpenCode and the bb harness** run other vendors' models, so they show the
+subscription the model draws from: `anthropic/…` is Claude Code,
+`openai-codex/…` (or `openai/…` in OpenCode) is Codex, `google-ai-ultra/…` is
+Antigravity and `opencode-go/…` is OpenCode. Other routes, such as API keys,
+gateways and local models, show no bar. This assumes the harness signs in with that subscription: the model id can't
+show whether it uses an API key instead.
+
 ## Reading pacing
 
 - **Pace** is linear: with 3.5 of 7 days elapsed, pace is 50%. "Ahead of pace"

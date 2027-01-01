@@ -27,6 +27,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { rpcContract, type ProviderUsage, type UsageWindow } from "./lib/contract";
 import { barProvider } from "./lib/bar-provider";
+import { accountProviderId, isHarness } from "./lib/account";
 import {
   chartHistory,
   computePacing,
@@ -59,7 +60,8 @@ function useUsage() {
 
 /**
  * The composer's thread and the provider it runs on; in a new-thread composer,
- * the provider picked there.
+ * the provider picked there. For a harness (Pi, OpenCode, bb harness) it is the
+ * provider whose subscription the model draws from.
  * Reads bb's live thread list first, so a provider switch mid-thread updates
  * the bar at once; falls back to `threads.get` for threads outside that list
  * (for example archived ones). `providerId` is null while unresolved.
@@ -80,10 +82,29 @@ function useComposerThreadProvider(): { threadId: string | null; providerId: str
       .catch(() => {});
     return () => controller.abort();
   }, [sdk, threadId, live]);
-  const providerId =
+  const runsOn =
     threadId === null
       ? (selection?.providerId ?? null)
       : (live ?? (fetched !== null && fetched.threadId === threadId ? fetched.providerId : null));
+  // The picker's model; a composer without pickers asks for the thread's last one.
+  const picked = selection !== null && selection.providerId === runsOn ? (selection.model ?? null) : null;
+  const needsModel = threadId !== null && picked === null && runsOn !== null && isHarness(runsOn);
+  const [last, setLast] = useState<{ threadId: string; model: string } | null>(null);
+  useEffect(() => {
+    if (!needsModel || threadId === null) return;
+    let stale = false;
+    sdk.threads
+      .defaultExecutionOptions({ threadId })
+      .then((options) => {
+        if (!stale && options) setLast({ threadId, model: options.model });
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [sdk, threadId, needsModel]);
+  const model = picked ?? (last !== null && last.threadId === threadId ? last.model : null);
+  const providerId = runsOn === null ? null : accountProviderId(runsOn, model);
   return { threadId, providerId };
 }
 

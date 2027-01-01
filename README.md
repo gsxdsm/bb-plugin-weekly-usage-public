@@ -11,6 +11,12 @@ Keep an eye on your weekly subscription limit without leaving the chat.
   while your usage is at or below even pace, amber when you are ahead of pace
   and red when you are well ahead. Near the limit it turns amber from 75% used
   (unless you are under pace) and red from 90%.
+- **Pi, OpenCode and the bb harness** run other vendors' models, so they show the
+  subscription the model draws from: `anthropic/…` is Claude Code,
+  `openai-codex/…` (or `openai/…` in OpenCode) is Codex, `google-ai-ultra/…` is
+  Antigravity and `opencode-go/…` is OpenCode. Other routes, such as API keys,
+  gateways and local models, show no bar. This assumes the harness signs in with that subscription: the model id can't
+  show whether it uses an API key instead.
 - Click the bar for **details**: usage vs. pace, a daily budget that lands at
   100% on reset, projections from the week-to-date and last-24h rates, when
   you would run out, a week-so-far chart, model-scoped weekly limits and the
