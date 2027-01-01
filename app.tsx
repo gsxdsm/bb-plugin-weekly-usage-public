@@ -5,8 +5,8 @@
 // height and nothing moves up); it hides while the keyboard takes that strip.
 // Without a safe area (desktop, browsers) it sits above the composer as a bare
 // composer banner. In a thread it shows only that thread's provider (live, so a
-// provider switch updates it); in a new-thread composer, the most-used
-// provider. A tick marks where linear pace says usage should be. Clicking it
+// provider switch updates it); in a new-thread composer, the provider picked
+// there. A tick marks where linear pace says usage should be. Clicking it
 // opens the plugin's own details panel (portaled above the bar) with pacing,
 // projections, daily budget, history,
 // model-scoped and session windows, and the other providers. The user picks
@@ -26,6 +26,7 @@ import {
   useSettings,
 } from "@get-bb/plugin-sdk/app";
 import { rpcContract, type ProviderUsage, type UsageWindow } from "./lib/contract";
+import { barProvider } from "./lib/bar-provider";
 import {
   chartHistory,
   computePacing,
@@ -57,13 +58,14 @@ function useUsage() {
 }
 
 /**
- * The composer's thread and the provider it runs on.
+ * The composer's thread and the provider it runs on; in a new-thread composer,
+ * the provider picked there.
  * Reads bb's live thread list first, so a provider switch mid-thread updates
  * the bar at once; falls back to `threads.get` for threads outside that list
  * (for example archived ones). `providerId` is null while unresolved.
  */
 function useComposerThreadProvider(): { threadId: string | null; providerId: string | null } {
-  const { scope } = useComposer();
+  const { scope, selection } = useComposer();
   const sdk = useSdk();
   const threadId = scope.kind === "new-thread" ? null : scope.threadId;
   const { threads } = experimental_useSidebarThreads();
@@ -78,7 +80,10 @@ function useComposerThreadProvider(): { threadId: string | null; providerId: str
       .catch(() => {});
     return () => controller.abort();
   }, [sdk, threadId, live]);
-  const providerId = live ?? (fetched !== null && fetched.threadId === threadId ? fetched.providerId : null);
+  const providerId =
+    threadId === null
+      ? (selection?.providerId ?? null)
+      : (live ?? (fetched !== null && fetched.threadId === threadId ? fetched.providerId : null));
   return { threadId, providerId };
 }
 
@@ -95,26 +100,6 @@ function useProviderName(): (id: string) => string {
 function useProviderRecord(id: string | null) {
   const { providers } = experimental_useProviders();
   return useMemo(() => (id === null ? null : providers.find((p) => p.id === id) ?? { id }), [providers, id]);
-}
-
-const hasWeekly = (p: ProviderUsage) => p.status === "ok" && p.weekly !== null;
-
-/**
- * Which provider the bar shows.
- * A thread composer shows only its thread's provider, never a different one;
- * nothing when that provider is hidden or reports no weekly limit.
- * A new-thread composer shows the most-used visible provider.
- */
-function barProvider(
-  providers: readonly ProviderUsage[],
-  hidden: ReadonlySet<string>,
-  thread: { threadId: string | null; providerId: string | null },
-): ProviderUsage | null {
-  const visible = providers.filter((p) => hasWeekly(p) && !hidden.has(p.providerId));
-  if (thread.threadId !== null) {
-    return thread.providerId === null ? null : (visible.find((p) => p.providerId === thread.providerId) ?? null);
-  }
-  return [...visible].sort((a, b) => (b.weekly?.usedPercent ?? 0) - (a.weekly?.usedPercent ?? 0))[0] ?? null;
 }
 
 const TONE: Record<PaceStatus, { bar: string; text: string }> = {
@@ -828,7 +813,7 @@ function UsageDetails({ maxHeight }: { maxHeight?: number } = {}) {
                 type="button"
                 role="tab"
                 aria-selected={p.providerId === provider?.providerId}
-                title={[providerName(p.providerId), p.planLabel, p.accountEmail, p.providerId === thread.providerId ? "this thread" : null].filter(Boolean).join(" · ")}
+                title={[providerName(p.providerId), p.planLabel, p.accountEmail, p.providerId === thread.providerId && thread.threadId !== null ? "this thread" : null].filter(Boolean).join(" · ")}
                 onClick={() => setSelected(p.providerId)}
                 className={cn(
                   "inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full border px-2.5 text-[11px]",
@@ -900,7 +885,7 @@ function UsageDetails({ maxHeight }: { maxHeight?: number } = {}) {
     return shell(
       <>
         {header}
-        <ProviderVisibilityList providers={data.providers} hidden={hidden} threadProviderId={thread.providerId} />
+        <ProviderVisibilityList providers={data.providers} hidden={hidden} threadProviderId={thread.threadId === null ? null : thread.providerId} />
       </>,
     );
   }

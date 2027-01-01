@@ -3,7 +3,8 @@ Keep an eye on your weekly subscription limit without leaving the chat.
 ## What you get
 
 - A slim **weekly usage bar** for the provider that
-  thread runs on: % used, a tick where even pacing says you should be, and the
+  thread runs on (on the new-thread screen, the provider picked in the
+  composer): % used, a tick where even pacing says you should be, and the
   time until reset. On a phone it sits in the strip below the composer by the
   home indicator, so it takes no space; on desktop it sits above the composer.
   It is green
