@@ -33,7 +33,6 @@ import {
   computePacing,
   formatDuration,
   PACE_LABEL,
-  paceTone,
   WEEK_MS,
   type Pacing,
   toneFor,
@@ -125,7 +124,7 @@ function useProviderRecord(id: string | null) {
 
 const TONE: Record<PaceStatus, { bar: string; text: string }> = {
   under: { bar: "bg-emerald-500", text: "text-emerald-600 dark:text-emerald-400" },
-  "on-pace": { bar: "bg-primary", text: "text-muted-foreground" },
+  "on-pace": { bar: "bg-emerald-500", text: "text-emerald-600 dark:text-emerald-400" },
   ahead: { bar: "bg-amber-500", text: "text-amber-600 dark:text-amber-400" },
   "way-ahead": { bar: "bg-destructive", text: "text-destructive" },
   unknown: { bar: "bg-muted-foreground", text: "text-muted-foreground" },
@@ -957,7 +956,7 @@ function UsageDetails({ maxHeight }: { maxHeight?: number } = {}) {
               label="vs. pace"
               value={pacing.deltaPercent === null ? "—" : `${pacing.deltaPercent >= 0 ? "+" : ""}${pacing.deltaPercent.toFixed(0)} pts`}
               note={pacing.deltaPercent === null ? undefined : pacing.deltaPercent > 0 ? "Using faster than an even pace" : "Headroom banked against an even pace"}
-              tone={paceTone(pacing)}
+              tone={pacing.status}
             />
             <Stat
               label="Budget"

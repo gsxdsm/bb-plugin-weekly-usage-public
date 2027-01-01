@@ -8,8 +8,8 @@ Keep an eye on your weekly subscription limit without leaving the chat.
   time until reset. On a phone it sits in the strip below the composer by the
   home indicator, so it takes no space; on desktop it sits above the composer.
   It is green
-  while your usage is at or below even pace, amber when you are ahead of pace
-  and red when you are well ahead. Near the limit it turns amber from 75% used
+  while you are under or on pace (up to 7 points over even pace), amber when you
+  are ahead of pace and red when you are well ahead. Near the limit it turns amber from 75% used
   (unless you are under pace) and red from 90%.
 - **Pi, OpenCode and the bb harness** run other vendors' models, so they show the
   subscription the model draws from: `anthropic/…` is Claude Code,

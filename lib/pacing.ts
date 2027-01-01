@@ -143,19 +143,11 @@ export const PACE_LABEL: Record<PaceStatus, string> = {
   unknown: "pace unknown",
 };
 
-type ToneInput = Pick<Pacing, "usedPercent" | "status"> & Partial<Pick<Pacing, "deltaPercent">>;
-
-/** The colour for pace alone: at or below even pace is green, even within "on pace". */
-export function paceTone(p: Omit<ToneInput, "usedPercent">): PaceStatus {
-  const delta = p.deltaPercent ?? null;
-  return p.status === "on-pace" && delta !== null && delta <= 0 ? "under" : p.status;
-}
-
 /** Severity by absolute usage too: 90%+ is red whatever the pace. */
-export function toneFor(p: ToneInput): PaceStatus {
+export function toneFor(p: Pick<Pacing, "usedPercent" | "status">): PaceStatus {
   if (p.usedPercent >= 90) return "way-ahead";
   if (p.usedPercent >= 75 && p.status !== "under") return "ahead";
-  return paceTone(p);
+  return p.status;
 }
 
 /** Chart-only data. Never pass the estimated interval to pacing or storage. */
