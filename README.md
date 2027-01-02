@@ -17,10 +17,9 @@ Keep an eye on your weekly subscription limit without leaving the chat.
   Antigravity and `opencode-go/…` is OpenCode. Other routes, such as API keys,
   gateways and local models, show no bar. This assumes the harness signs in with that subscription: the model id can't
   show whether it uses an API key instead.
-- Click the bar for **details**: usage vs. pace, a daily budget that lands at
+- Click the bar for **details**: usage vs. pace, how much of the 5-hour limit is left, a daily budget that lands at
   100% on reset, projections from the week-to-date and last-24h rates, when
-  you would run out, a week-so-far chart, model-scoped weekly limits and the
-  current session window. Switch between providers (Claude Code, Codex, Muse Code, Grok, …).
+  you would run out, a week-so-far chart and model-scoped weekly limits. Switch between providers (Claude Code, Codex, Muse Code, Grok, …).
 - **Choose which providers to show** with the settings button in the details
   popup (or `bb weekly-usage hide-provider <id>`). A hidden provider's bar
   never appears, even on its own threads.

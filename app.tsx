@@ -28,6 +28,7 @@ import {
 import { rpcContract, type ProviderUsage, type UsageWindow } from "./lib/contract";
 import { barProvider } from "./lib/bar-provider";
 import { accountProviderId, isHarness } from "./lib/account";
+import { fiveHourReading, isFiveHour, mainFiveHour } from "./lib/five-hour";
 import {
   chartHistory,
   computePacing,
@@ -144,14 +145,17 @@ function UsageTrack({
   expectedPercent,
   tone,
   className,
+  alwaysRemaining = false,
 }: {
   usedPercent: number;
   expectedPercent: number | null;
   tone: PaceStatus;
   className?: string;
+  /** Fill by the amount left whatever the used/remaining setting says. */
+  alwaysRemaining?: boolean;
 }) {
   const { values } = useSettings();
-  const remaining = values?.showRemaining === true;
+  const remaining = alwaysRemaining || values?.showRemaining === true;
   return (
     <div className={cn("relative h-1.5 w-full overflow-visible rounded-full bg-muted", className)}>
       <div
@@ -668,6 +672,52 @@ function HistoryChart({ provider, pacing, now }: { provider: ProviderUsage; paci
   );
 }
 
+/** The featured 5-hour limit, always as the amount left. */
+function FiveHourLimit({ window, now }: { window: UsageWindow; now: number }) {
+  const { left, tone, resetsAtMs } = fiveHourReading(window, now);
+  return (
+    <div role="group" aria-label="5-hour limit" className="space-y-1">
+      <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+        <span className="shrink-0 font-medium text-foreground">5-hour limit</span>
+        {window.model ? <span className="min-w-0 truncate text-[11px] text-muted-foreground" title={window.label}>{window.model}</span> : null}
+        {left === null ? null : (
+          <span className={cn("ml-auto shrink-0 text-sm font-semibold leading-tight tabular-nums", tone === "on-pace" ? "text-foreground" : TONE[tone].text)}>{left}% left</span>
+        )}
+      </div>
+      {left === null ? (
+        <p className="text-[11px] text-muted-foreground">Reset passed, waiting for a new reading</p>
+      ) : (
+        <>
+          <div role="meter" aria-label="5-hour limit left" aria-valuemin={0} aria-valuemax={100} aria-valuenow={left} aria-valuetext={`${left}% left`}>
+            <UsageTrack usedPercent={100 - left} expectedPercent={null} tone={tone} alwaysRemaining />
+          </div>
+          {resetsAtMs === null ? null : (
+            <p className="text-[11px] tabular-nums text-muted-foreground">
+              Resets {new Date(resetsAtMs).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} · in {formatDuration(Math.max(60_000, resetsAtMs - now))}
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A further 5-hour window (another model family) in the small list: also the amount left. */
+function FiveHourRow({ window, now }: { window: UsageWindow; now: number }) {
+  const { left, tone, resetsAtMs } = fiveHourReading(window, now);
+  return (
+    <div className="flex items-center gap-2 text-[11px]">
+      <span className="w-24 shrink-0 truncate text-foreground" title={window.label}>{window.label}</span>
+      {left === null ? <span className="flex-1" /> : (
+        <UsageTrack usedPercent={100 - left} expectedPercent={null} tone={tone} className="h-1 flex-1" alwaysRemaining />
+      )}
+      <span className="shrink-0 tabular-nums text-muted-foreground">
+        {left === null ? "Reset passed" : `${left}% left${resetsAtMs === null ? "" : ` · ${formatDuration(resetsAtMs - now)}`}`}
+      </span>
+    </div>
+  );
+}
+
 function WindowRow({ window, now }: { window: UsageWindow; now: number }) {
   const { values } = useSettings();
   const remaining = values?.showRemaining === true;
@@ -922,6 +972,9 @@ function UsageDetails({ maxHeight }: { maxHeight?: number } = {}) {
 
   const pacing = provider.weekly ? computePacing({ ...provider.weekly, nowMs: now, history: provider.history }) : null;
   const tone = pacing ? toneFor(pacing) : "unknown";
+  const fiveHour = provider.status === "ok" ? mainFiveHour(provider) : null;
+  const fiveHourLimit = fiveHour ? <FiveHourLimit window={fiveHour} now={now} /> : null;
+  const otherWindows = [...provider.other.filter((w) => w !== fiveHour), ...provider.scopedWeekly];
   const over = (value: number | null) => (value !== null && value > 100 ? "way-ahead" : undefined);
 
   return shell(
@@ -934,7 +987,10 @@ function UsageDetails({ maxHeight }: { maxHeight?: number } = {}) {
           {provider.message ? ` — ${provider.message}` : ""}
         </p>
       ) : pacing === null ? (
-        <p className="text-muted-foreground">{providerName(provider.providerId)} reports no weekly limit.</p>
+        <>
+          <p className="text-muted-foreground">{providerName(provider.providerId)} reports no weekly limit.</p>
+          {fiveHourLimit}
+        </>
       ) : (
         <>
           {provider.weekly?.model && <p className="text-xs font-medium">{provider.weekly.label}</p>}
@@ -950,6 +1006,8 @@ function UsageDetails({ maxHeight }: { maxHeight?: number } = {}) {
             </div>
             <UsageTrack usedPercent={pacing.usedPercent} expectedPercent={pacing.expectedPercent} tone={tone} />
           </div>
+
+          {fiveHourLimit}
 
           <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
             <Stat
@@ -981,11 +1039,12 @@ function UsageDetails({ maxHeight }: { maxHeight?: number } = {}) {
         </>
       )}
 
-      {provider.scopedWeekly.length + provider.other.length > 0 ? (
+      {otherWindows.length > 0 ? (
         <div className="space-y-1 border-t border-border pt-1.5">
-          {[...provider.other, ...provider.scopedWeekly].map((w) => (
-            <WindowRow key={`${w.kind}:${w.model}:${w.label}`} window={w} now={now} />
-          ))}
+          {otherWindows.map((w) => {
+            const Row = isFiveHour(w) ? FiveHourRow : WindowRow;
+            return <Row key={`${w.kind}:${w.model}:${w.label}`} window={w} now={now} />;
+          })}
         </div>
       ) : null}
 
