@@ -53,8 +53,8 @@ test("reads the amount left, clamped and rounded", () => {
   assert.equal(read(130).left, 0);
   assert.equal(read(-5).left, 100);
 });
-test("warns at 25% left and turns critical at 10%, agreeing with the number shown", () => {
-  for (const [used, tone] of [[74, "on-pace"], [74.6, "ahead"], [75, "ahead"], [89, "ahead"], [90, "way-ahead"], [100, "way-ahead"]]) {
+test("warns at 25% left and turns critical at 10%, by the unrounded amount", () => {
+  for (const [used, tone] of [[74, "on-pace"], [74.6, "on-pace"], [75, "ahead"], [89.6, "ahead"], [90, "way-ahead"], [100, "way-ahead"]]) {
     assert.equal(read(used).tone, tone, String(used));
   }
 });

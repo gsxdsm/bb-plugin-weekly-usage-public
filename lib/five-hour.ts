@@ -37,7 +37,6 @@ export function fiveHourReading(window: Pick<UsageWindow, "usedPercent" | "reset
   const parsed = window.resetsAt === null ? Number.NaN : Date.parse(window.resetsAt);
   const resetsAtMs = Number.isFinite(parsed) ? parsed : null;
   if (resetsAtMs !== null && resetsAtMs <= nowMs) return { left: null, tone: "unknown", resetsAtMs };
-  // Rounded first, so the colour always agrees with the number shown.
-  const left = Math.round(Math.min(100, Math.max(0, 100 - window.usedPercent)));
-  return { left, tone: left <= 10 ? "way-ahead" : left <= 25 ? "ahead" : "on-pace", resetsAtMs };
+  const left = Math.min(100, Math.max(0, 100 - window.usedPercent));
+  return { left: Math.round(left), tone: left <= 10 ? "way-ahead" : left <= 25 ? "ahead" : "on-pace", resetsAtMs };
 }

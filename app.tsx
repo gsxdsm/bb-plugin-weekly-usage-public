@@ -391,6 +391,9 @@ function UsageBanner() {
   }
   const pacing = computePacing({ ...provider.weekly, nowMs: now, history: provider.history });
   const tone = toneFor(pacing);
+  const fiveHourWindow = mainFiveHour(provider);
+  const { left: fiveHourLeft = null, tone: fiveHourTone = "unknown" } = fiveHourWindow ? fiveHourReading(fiveHourWindow, now) : {};
+  const fiveHour = fiveHourLeft === null ? null : { left: fiveHourLeft, tone: fiveHourTone };
   const providerLabel = providerName(provider.providerId);
   const name = provider.weekly.model ? `${providerLabel} · ${provider.weekly.model}` : providerLabel;
   const panel = open ? (
@@ -399,9 +402,9 @@ function UsageBanner() {
   const flush = useSafeArea && shell !== null && shell.atBottom;
   const icon =
     showIcon && providerRecord !== null ? (
-      <ProviderIcon providerKind="agent" provider={providerRecord} aria-hidden className="size-3.5 shrink-0" />
+      <ProviderIcon providerKind="agent" provider={providerRecord} aria-hidden className={fiveHour ? "size-[11px] shrink-0" : "size-3.5 shrink-0"} />
     ) : null;
-  const button = renderBarButton({ ref: buttonRef, name, pacing, tone, open, flush, icon, remaining: settings?.showRemaining === true, onToggle: () => setOpen((value) => !value) });
+  const button = renderBarButton({ ref: buttonRef, name, pacing, tone, open, flush, icon, fiveHour, remaining: settings?.showRemaining === true, onToggle: () => setOpen((value) => !value) });
 
   // On a phone, never fall back above the composer (nothing may push it up):
   // hide the bar while the strip is gone (keyboard up) or when this composer
@@ -458,6 +461,35 @@ function SafeAreaBarFrame({ left, width, height, children }: { left: number; wid
   );
 }
 
+/**
+ * The start of the bar when a 5-hour limit is reported: a ring of what is left
+ * around the provider's logo (an empty, smaller ring without one), "5h NN%" and
+ * a divider. Negative margins keep it from making the bar taller.
+ */
+function FiveHourMark({ left, tone, logo }: { left: number; tone: PaceStatus; logo: ReactNode }) {
+  const color = tone === "on-pace" ? "text-foreground/80" : TONE[tone].text;
+  const radius = logo ? 22 : 20;
+  return (
+    <>
+      <span className="flex shrink-0 items-center gap-1">
+        {/* The logo stays outside the ring's colour: it is drawn in the text colour. */}
+        <span className={cn("relative flex shrink-0 items-center justify-center", logo ? "-my-[3px] size-5" : "-my-px size-[13px]")}>
+          <svg viewBox="0 0 50 50" aria-hidden className={cn("absolute inset-0 size-full", color)} fill="none" strokeWidth={logo ? 4 : 8}>
+            <circle cx={25} cy={25} r={radius} className="stroke-foreground/20" />
+            {/* No arc at 0: its round cap would still draw a dot. */}
+            {left === 0 ? null : (
+              <circle cx={25} cy={25} r={radius} stroke="currentColor" strokeLinecap="round" pathLength={100} strokeDasharray={`${left} 100`} transform="rotate(-90 25 25)" />
+            )}
+          </svg>
+          {logo}
+        </span>
+        <span className={cn("whitespace-nowrap tabular-nums", color)}>5h {left}%</span>
+      </span>
+      <span aria-hidden className="-my-px h-3 w-px shrink-0 bg-border" />
+    </>
+  );
+}
+
 function renderBarButton({
   ref,
   name,
@@ -468,7 +500,10 @@ function renderBarButton({
   remaining = false,
   flush = false,
   icon = null,
+  fiveHour = null,
 }: {
+  /** The 5-hour limit, or null when none is reported or its reading is out of date. */
+  fiveHour?: { left: number; tone: PaceStatus } | null;
   remaining?: boolean;
   flush?: boolean;
   /** Provider icon shown before "Week" (the showProviderIcon setting). */
@@ -480,7 +515,7 @@ function renderBarButton({
   open: boolean;
   onToggle: () => void;
 }) {
-  const label = `${name} weekly usage ${pct(displayedPercent(pacing.usedPercent, remaining))} ${remaining ? "remaining" : "used"}, ${PACE_LABEL[pacing.status]}`;
+  const label = `${name} weekly usage ${pct(displayedPercent(pacing.usedPercent, remaining))} ${remaining ? "remaining" : "used"}, ${PACE_LABEL[pacing.status]}${fiveHour ? `, 5-hour limit ${fiveHour.left}% left` : ""}`;
   return (
     <button
       ref={ref}
@@ -495,15 +530,18 @@ function renderBarButton({
         // Flush: the text sits exactly on the frame's edges (the row above's
         // text edges); the hover highlight bleeds 6px past them.
         flush ? "-mx-1.5 w-[calc(100%+0.75rem)]" : "w-full",
+        // With the 5-hour mark, a narrow bar on a wide screen (a split pane)
+        // drops the reset time first, then the pace word.
+        fiveHour && "@container",
       )}
     >
-      {icon}
+      {fiveHour ? <FiveHourMark left={fiveHour.left} tone={fiveHour.tone} logo={icon} /> : icon}
       <span className="shrink-0 font-medium text-foreground/80">Week</span>
       <UsageTrack usedPercent={pacing.usedPercent} expectedPercent={pacing.expectedPercent} tone={tone} className="min-w-12 flex-1" />
       <span className="shrink-0 tabular-nums text-foreground/80">{pct(displayedPercent(pacing.usedPercent, remaining))} {remaining ? "left" : "used"}</span>
-      <span className={cn("hidden shrink-0 sm:inline", TONE[tone].text)}>{PACE_LABEL[pacing.status]}</span>
+      <span className={cn("hidden shrink-0", fiveHour ? "sm:@min-[370px]:inline" : "sm:inline", TONE[tone].text)}>{PACE_LABEL[pacing.status]}</span>
       {pacing.msUntilReset === null ? null : (
-        <span className="hidden shrink-0 tabular-nums md:inline">· resets {formatDuration(pacing.msUntilReset)}</span>
+        <span className={cn("hidden shrink-0 tabular-nums", fiveHour ? "md:@min-[480px]:inline" : "md:inline")}>· resets {formatDuration(pacing.msUntilReset)}</span>
       )}
       {/* In the strip the bar must end on the content edge above, so the
           hover-only arrow (which still takes room) is left out there. */}
